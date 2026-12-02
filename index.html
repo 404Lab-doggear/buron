@@ -37,6 +37,10 @@
   .howto{margin-top:26px;font-size:13px;color:var(--sub)}
   .howto h2{font-size:13.5px;color:var(--ink);margin-bottom:4px}
   .howto li{margin-left:1.2em}
+  .howto ol li+li{margin-top:4px}
+  .howto b{color:var(--ink)}
+  .inapp{background:#fff4e0;border:1.5px solid var(--accent);border-radius:14px;padding:14px 16px;font-size:13.5px;margin-bottom:14px}
+  .dl.wait{opacity:.6}
   footer{text-align:center;margin-top:32px;font-size:12px;color:var(--sub)}
   footer .brand{font-weight:bold;color:var(--ink);letter-spacing:.05em}
 </style>
@@ -58,14 +62,27 @@
     <p>動画と曲を、ぜひダウンロードしてお楽しみください。</p>
   </section>
 
+  <div class="inapp" id="inapp" hidden>
+    <b>LINEやInstagramの中で開いていると、保存できないことがあります。</b><br>
+    画面の右上や右下の「…」などのメニューから<b>「ブラウザで開く」(Safariで開く)</b>を選んでから、もう一度お試しください。
+  </div>
+
   <div class="tracks" id="tracks"></div>
 
-  <section class="howto">
+  <section class="howto" id="howto-pc">
     <h2>ダウンロードのしかた</h2>
     <ul>
       <li>「ダウンロード」ボタンを押すと保存されます。</li>
-      <li>iPhoneの方は、保存したファイルを「ファイル」アプリの「ダウンロード」から開けます。動画は開いて共有ボタンから「ビデオを保存」で写真アプリに入ります。</li>
     </ul>
+  </section>
+
+  <section class="howto" id="howto-ios" hidden>
+    <h2>iPhoneでの保存のしかた</h2>
+    <ol>
+      <li><b>動画</b>：「写真アプリに保存」を押す → 出てきたメニューで<b>「ビデオを保存」</b>を選ぶ → 写真アプリに入ります。</li>
+      <li><b>曲</b>：「曲を保存」を押す → メニューで<b>「"ファイル"に保存」</b>を選ぶ → 「ファイル」アプリに入ります。</li>
+      <li>メニューが出ないときは、少し待ってからもう一度押してください。</li>
+    </ol>
   </section>
 
   <footer>
@@ -81,6 +98,16 @@
   const SONGS = [
     { title: "ブロン ～フレブル・ジェントル～", tag: "", file: "buron.mp3", video: "buron.mp4", dlName: "ブロン ～フレブル・ジェントル～" },
   ];
+
+  const UA = navigator.userAgent;
+  const IS_IOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const IN_APP = /Line\/|Instagram|FBAN|FBAV/i.test(UA);
+  const CAN_SHARE = IS_IOS && !!navigator.share && typeof File === "function";
+  if (IS_IOS) {
+    document.getElementById("howto-pc").hidden = true;
+    document.getElementById("howto-ios").hidden = false;
+  }
+  if (IN_APP) document.getElementById("inapp").hidden = false;
 
   const box = document.getElementById("tracks");
   if (SONGS.length === 0) {
@@ -99,16 +126,31 @@
       if (s.video) el.querySelector("video").src = s.video;
       else el.querySelector("audio").src = s.file;
       const dls = el.querySelector(".dls");
-      const addBtn = (href, label, ext) => {
+      const addBtn = (href, label, ext, iosLabel, mime) => {
         const a = document.createElement("a");
         a.className = "dl";
         a.href = href;
         a.setAttribute("download", base + ext);
         a.textContent = label;
         dls.appendChild(a);
+        if (!CAN_SHARE) return;
+        // iPhone：共有メニューから「ビデオを保存」「"ファイル"に保存」できるようにする
+        a.textContent = iosLabel;
+        let file = null;
+        a.classList.add("wait");
+        fetch(href).then(r => r.blob()).then(b => {
+          file = new File([b], base + ext, { type: mime });
+          a.classList.remove("wait");
+        }).catch(() => { a.classList.remove("wait"); });
+        a.addEventListener("click", e => {
+          if (!file) return; // 読み込み前は普通のダウンロードに任せる
+          if (navigator.canShare && !navigator.canShare({ files: [file] })) return;
+          e.preventDefault();
+          navigator.share({ files: [file] }).catch(() => {});
+        });
       };
-      if (s.video) addBtn(s.video, "⬇ 動画をダウンロード", ".mp4");
-      addBtn(s.file, s.video ? "⬇ 曲(音声のみ)をダウンロード" : "⬇ ダウンロード", ".mp3");
+      if (s.video) addBtn(s.video, "⬇ 動画をダウンロード", ".mp4", "📱 動画を写真アプリに保存", "video/mp4");
+      addBtn(s.file, s.video ? "⬇ 曲(音声のみ)をダウンロード" : "⬇ ダウンロード", ".mp3", "🎵 曲を保存(音声のみ)", "audio/mpeg");
       box.appendChild(el);
     });
   }
